@@ -1,0 +1,9 @@
+.git
+.github
+.forgejo
+.venv
+__pycache__
+tests
+htmlcov
+.coverage
+*.md

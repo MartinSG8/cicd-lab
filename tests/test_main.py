@@ -1,0 +1,28 @@
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+client = TestClient(app)
+
+
+def test_health():
+    r = client.get("/health")
+    assert r.status_code == 200
+    assert r.json()["status"] == "ok"
+
+
+def test_add():
+    r = client.get("/add", params={"a": 2, "b": 3})
+    assert r.json() == {"result": 5}
+
+
+def test_create_and_get_todo():
+    r = client.post("/todos", json={"title": "learn CI"})
+    assert r.status_code == 201
+    todo_id = r.json()["id"]
+    r = client.get(f"/todos/{todo_id}")
+    assert r.json()["title"] == "learn CI"
+
+
+def test_missing_todo():
+    assert client.get("/todos/9999").status_code == 404
