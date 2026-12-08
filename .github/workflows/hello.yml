@@ -1,0 +1,22 @@
+name: hello
+
+on:
+  push:
+  workflow_dispatch:        # adds a "Run workflow" button
+
+jobs:
+  greet:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Say hello
+        run: echo "Hello from run ${{ github.run_number }} on ${{ runner.os }}"
+
+      - name: Where am I?
+        run: |
+          echo "Repo:    ${{ github.repository }}"
+          echo "Branch:  ${{ github.ref_name }}"
+          echo "Commit:  ${{ github.sha }}"
+          echo "Actor:   ${{ github.actor }}"
+          echo "Event:   ${{ github.event_name }}"
+          pwd
+          ls -la            # 👀 empty! the code is not there yet
