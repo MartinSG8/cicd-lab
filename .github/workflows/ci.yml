@@ -1,0 +1,70 @@
+# Name in the Actions tab. Why: it's also the first part of the check names on PRs.
+name: ci
+
+on:
+  push:
+    # Run when main changes. Why: main must always be checked, including after each merge.
+    branches: [main]
+  # Run for every pull request, testing your branch as if it were already merged.
+  # Why: catch problems BEFORE they reach main; the result shows on the PR.
+  pull_request:
+
+# What the automatic GITHUB_TOKEN may do in this workflow: only read the code.
+# Why: least privilege. Even a compromised step can't push code or change settings.
+permissions:
+  contents: read
+
+jobs:
+  # Job 1: style and obvious mistakes. Its ID "lint" is the check name you require in Part B.
+  # Why first: it's the cheapest check (seconds), so it fails fastest.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      # Clone the code into the fresh VM. Why: the VM starts empty.
+      - uses: actions/checkout@v4
+      # Install an exact Python version. Why: same version every run, not whatever the VM has.
+      - uses: actions/setup-python@v5
+        # with = inputs for the action, like arguments for a function.
+        with:
+          # Quoted on purpose: unquoted, YAML would read 3.10 as the number 3.1.
+          # Why 3.13: it's the version in the app's Docker image.
+          python-version: '3.13'
+      # Linting needs only ruff. Why: a tiny install keeps this job fast.
+      - run: pip install ruff
+      # Find bugs and bad patterns. --output-format=github turns findings into annotations.
+      # Why: problems show up inline on the PR's "Files changed" tab, next to the line.
+      - run: ruff check . --output-format=github
+      # Fail if any file isn't formatted (--check only looks, it changes nothing).
+      # Why: one code style for everyone, so diffs show real changes.
+      - run: ruff format --check .
+
+  # Job 2: the tests. Check names become "test (3.12)" and "test (3.13)".
+  test:
+    # Start only after lint succeeded.
+    # Why: fail fast. Don't spend minutes testing code that already failed lint.
+    needs: lint
+    runs-on: ubuntu-latest
+    # Settings for running this job several times.
+    strategy:
+      # Keep the other matrix jobs running when one fails. Why: see ALL broken versions in one run.
+      fail-fast: false
+      # One job per value, in parallel. Why: prove the app works on every Python you support.
+      matrix:
+        python-version: ['3.12', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          # Filled in per matrix job: 3.12 in one job, 3.13 in the other.
+          python-version: ${{ matrix.python-version }}
+      # App + test tools. Why: the tests import the app, so they need all of it.
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      # Run the tests and measure coverage. term = table in the log, xml = file for other tools.
+      # Why: one failing test fails the job, and a failed job blocks the PR (Part B).
+      - run: pytest --cov=app --cov-report=term --cov-report=xml
+      - name: Coverage to summary
+        # Append a Markdown coverage table to the run's summary page.
+        # Why: compare coverage per Python version without opening the logs.
+        run: |
+          echo "### Coverage (Python ${{ matrix.python-version }})" >> "$GITHUB_STEP_SUMMARY"
+          python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
