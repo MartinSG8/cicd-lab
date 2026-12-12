@@ -38,5 +38,6 @@ jobs:
       - run: ls -la
       - run: python --version
       - run: cat /etc/os-release
+      - run: echo "Hello ${{ inputs.name }}"
       - name: Write a job summary
         run: echo "### Hello from **${{ github.job }}** 🚀" >> "$GITHUB_STEP_SUMMARY"
