@@ -18,6 +18,7 @@ jobs:
     steps:
       - name: Say hello
         run: echo "Hello from run ${{ github.run_number }} on ${{ runner.os }}"
+        run: echo "Hello ${{ inputs.name }}"
 
       - name: Where am I?
         run: |
