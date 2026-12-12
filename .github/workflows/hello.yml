@@ -2,7 +2,15 @@ name: hello
 
 on:
   push:
-  workflow_dispatch:        # adds a "Run workflow" button
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+    inputs:
+      name:
+        description: Who to greet
+        default: world
+  schedule:
+    - cron: '0 6 * * 1'     # every Monday 06:00 UTC — the "nightly build" lives on!
 
 jobs:
   greet:
