@@ -20,3 +20,13 @@ jobs:
           echo "Event:   ${{ github.event_name }}"
           pwd
           ls -la            # 👀 empty! the code is not there yet
+
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4          # an "action" = reusable step
+      - run: ls -la
+      - run: python --version
+      - run: cat /etc/os-release
+      - name: Write a job summary
+        run: echo "### Hello from **${{ github.job }}** 🚀" >> "$GITHUB_STEP_SUMMARY"
