@@ -1,0 +1,14 @@
+# Hooks that run on your PC before every git commit.
+repos:
+  # Where the hooks come from: ruff's official pre-commit repo.
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    # Which ruff version (a git tag). Why: pinned, so everyone gets the same results.
+    # Keep it close to the ruff your CI installs. `pre-commit autoupdate` moves it to the newest.
+    rev: v0.17.7
+    hooks:
+      # The same check as `ruff check` in your lint job.
+      # --fix repairs what it safely can (like unused imports) by itself.
+      - id: ruff-check
+        args: [--fix]
+      # Formats the code. Why: your lint job runs `ruff format --check` and fails on unformatted code.
+      - id: ruff-format

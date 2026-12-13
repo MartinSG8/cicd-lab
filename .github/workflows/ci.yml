@@ -43,14 +43,15 @@ jobs:
     # Start only after lint succeeded.
     # Why: fail fast. Don't spend minutes testing code that already failed lint.
     needs: lint
-    runs-on: ubuntu-latest
+    runs-on: ${{matrix.os}}
     # Settings for running this job several times.
     strategy:
       # Keep the other matrix jobs running when one fails. Why: see ALL broken versions in one run.
-      fail-fast: true
+      fail-fast: false
       # One job per value, in parallel. Why: prove the app works on every Python you support.
       matrix:
         python-version: ['3.12', '3.13']
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
