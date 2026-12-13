@@ -53,7 +53,20 @@ jobs:
         python-version: ['3.12', '3.13']
         os: [ubuntu-latest, windows-latest]
     steps:
-      # ── 1) In the test job: REPLACE your pytest step with this one ──
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          # Filled in per matrix job: 3.12 in one job, 3.13 in the other.
+          python-version: ${{ matrix.python-version }}
+           # Save pip's download cache after the job and restore it at the start of the next run.
+          # Why: pip doesn't download the same packages again, so the install step gets faster.
+          cache: pip
+          # The files whose content decides the cache key: change one, get a new cache.
+          # Why: a changed requirement must never reuse old packages (a stale cache gives a wrong build)
+          cache-dependency-path: requirements*.txt
+      # App + test tools. Why: the tests import the app, so they need all of it.
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+            # ── 1) In the test job: REPLACE your pytest step with this one ──
       # Same tests, more report files: coverage.xml, htmlcov/ (a small website) and junit.xml.
       # Why: reports that people and tools can open after the run.
       - run: pytest --cov=app --cov-report=xml --cov-report=html --junitxml=junit.xml
