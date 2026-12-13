@@ -11,6 +11,13 @@ def test_health():
     assert r.json()["status"] == "ok"
 
 
+def test_needs_python_313():
+    import math
+
+    # math.fma() only exists since Python 3.13 -> AttributeError on 3.12
+    assert math.fma(2, 3, 4) == 10
+
+
 def test_add():
     r = client.get("/add", params={"a": 2, "b": 3})
     assert r.json() == {"result": 5}
