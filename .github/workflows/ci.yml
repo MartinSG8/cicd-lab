@@ -47,7 +47,7 @@ jobs:
     # Settings for running this job several times.
     strategy:
       # Keep the other matrix jobs running when one fails. Why: see ALL broken versions in one run.
-      fail-fast: false
+      fail-fast: true
       # One job per value, in parallel. Why: prove the app works on every Python you support.
       matrix:
         python-version: ['3.12', '3.13']
