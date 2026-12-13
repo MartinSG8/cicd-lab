@@ -23,9 +23,11 @@ def health() -> dict:
 def add(a: int, b: int) -> dict:
     return {"result": a + b}
 
+
 @app.get("/subtract")
 def subtract(a: int, b: int) -> dict:
     return {"result": a - b}
+
 
 @app.post("/todos", status_code=201)
 def create_todo(todo: Todo) -> dict:

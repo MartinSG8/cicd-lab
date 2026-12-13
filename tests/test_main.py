@@ -15,13 +15,16 @@ def test_add():
     r = client.get("/add", params={"a": 2, "b": 3})
     assert r.json() == {"result": 5}
 
+
 def test_subtract_1():
     r = client.get("/subtract", params={"a": 5, "b": 3})
     assert r.json() == {"result": 2}
 
+
 def test_subtrac_2():
     r = client.get("/subtract", params={"a": 5, "b": 8})
     assert r.json() == {"result": -3}
+
 
 def test_create_and_get_todo():
     r = client.post("/todos", json={"title": "learn CI"})
