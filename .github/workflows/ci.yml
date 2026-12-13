@@ -62,7 +62,7 @@ jobs:
           # Why: pip doesn't download the same packages again, so the install step gets faster.
           cache: pip
           # The files whose content decides the cache key: change one, get a new cache.
-          # Why: a changed requirement must never reuse old packages (a stale cache gives a wrong build).
+          # Why: a changed requirement must never reuse old packages (a stale cache gives a wrong build)
           cache-dependency-path: requirements*.txt
       # App + test tools. Why: the tests import the app, so they need all of it.
       - run: pip install -r requirements.txt -r requirements-dev.txt
