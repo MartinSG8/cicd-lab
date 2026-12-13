@@ -14,6 +14,12 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # Runs with the same group name share one lane. github.ref = the branch (or PR) that triggered it.
+  group: ci-${{ github.ref }}
+  # Cancel the running one instead of waiting behind it. Why: fastest feedback on your latest push.
+  cancel-in-progress: true
+
 jobs:
   # Job 1: style and obvious mistakes. Its ID "lint" is the check name you require in Part B.
   # Why first: it's the cheapest check (seconds), so it fails fastest.
@@ -105,3 +111,40 @@ jobs:
           path: reports
       # Show what arrived (one folder per artifact). Why: proof the files crossed from job to job.
       - run: find reports -maxdepth 2
+  
+  meta:
+    runs-on: ubuntu-latest
+    # Job outputs: values other jobs read as needs.meta.outputs.<name>.
+    # Why: jobs run on different machines; outputs are how small values travel between them.
+    outputs:
+      # Copied from the output of the step with id "s" below.
+      short_sha: ${{ steps.s.outputs.short_sha }}
+      # Computed right here: true on main, false anywhere else.
+      is_main: ${{ github.ref == 'refs/heads/main' }}
+    steps:
+      # ${GITHUB_SHA::7} = the first 7 characters of the commit ID (bash syntax).
+      # Why: a short, readable ID for file names.
+      - id: s
+        run: echo "short_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+  # Builds a downloadable package, but only on main.
+  package:
+    # Wait for both: meta (for its outputs) and test. Why: only package code that passed the tests.
+    needs: [meta, test]
+    # Skip the job unless on main. Outputs are always text, hence 'true' in quotes.
+    # Why: PRs and feature branches don't need a package.
+    if: needs.meta.outputs.is_main == 'true'
+    runs-on: ubuntu-latest
+    # Stop the job if it runs longer than 5 minutes (the default is 360!).
+    # Why: a stuck job shouldn't burn hours of runner time.
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      # Pack the app into a .tar.gz named after the commit. Why: the file name says exactly what's inside.
+      - run: tar czf cicd-lab-${{ needs.meta.outputs.short_sha }}.tar.gz app requirements.txt
+      # Keep the package as an artifact of this run. Why: it's the build result you could deploy.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package
+          # Quoted because a value starting with * means something special in YAML (an alias).
+          path: '*.tar.gz'
