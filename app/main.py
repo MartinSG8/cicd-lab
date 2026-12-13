@@ -24,7 +24,7 @@ def add(a: int, b: int) -> dict:
     return {"result": a + b}
 
 @app.get("/subtract")
-def add(a: int, b: int) -> dict:
+def subtract(a: int, b: int) -> dict:
     return {"result": a - b}
 
 @app.post("/todos", status_code=201)
