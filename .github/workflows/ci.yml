@@ -14,6 +14,12 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # Runs with the same group name share one lane. github.ref = the branch (or PR) that triggered it.
+  group: ci-${{ github.ref }}
+  # Cancel the running one instead of waiting behind it. Why: fastest feedback on your latest push.
+  cancel-in-progress: true
+
 jobs:
   # Job 1: style and obvious mistakes. Its ID "lint" is the check name you require in Part B.
   # Why first: it's the cheapest check (seconds), so it fails fastest.
@@ -57,14 +63,87 @@ jobs:
         with:
           # Filled in per matrix job: 3.12 in one job, 3.13 in the other.
           python-version: ${{ matrix.python-version }}
+           # Save pip's download cache after the job and restore it at the start of the next run.
+          # Why: pip doesn't download the same packages again, so the install step gets faster.
+          cache: pip
+          # The files whose content decides the cache key: change one, get a new cache.
+          # Why: a changed requirement must never reuse old packages (a stale cache gives a wrong build)
+          cache-dependency-path: requirements*.txt
       # App + test tools. Why: the tests import the app, so they need all of it.
       - run: pip install -r requirements.txt -r requirements-dev.txt
-      # Run the tests and measure coverage. term = table in the log, xml = file for other tools.
-      # Why: one failing test fails the job, and a failed job blocks the PR (Part B).
-      - run: pytest --cov=app --cov-report=term --cov-report=xml
-      - name: Coverage to summary
-        # Append a Markdown coverage table to the run's summary page.
-        # Why: compare coverage per Python version without opening the logs.
-        run: |
-          echo "### Coverage (Python ${{ matrix.python-version }})" >> "$GITHUB_STEP_SUMMARY"
-          python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+            # ── 1) In the test job: REPLACE your pytest step with this one ──
+      # Same tests, more report files: coverage.xml, htmlcov/ (a small website) and junit.xml.
+      # Why: reports that people and tools can open after the run.
+      - run: pytest --cov=app --cov-report=xml --cov-report=html --junitxml=junit.xml
+      # ── ...and ADD this step at the end of the test job's steps ──
+      # Saves files from this job so you (and other jobs) can download them later.
+      - uses: actions/upload-artifact@v4
+        # Run this step even when an earlier step failed.
+        # Why: a failed test run is exactly when you need the reports!
+        if: always()
+        with:
+          # Artifact name, one per Python version. Why: two matrix jobs can't upload the same name.
+          name: test-reports-${{ matrix.python-version }}
+          # Files to include, one per line. A folder (htmlcov/) brings everything inside it.
+          path: |
+            junit.xml
+            coverage.xml
+            htmlcov/
+          # Delete after 7 days (default: 90). Why: old reports are useless; this keeps the list short.
+          retention-days: 7
+
+  # ── 2) A NEW job: put it under jobs:, 2 spaces in, like lint and test ──
+  report:
+    # Wait for all test jobs. Why: their artifacts must exist before we can download them.
+    needs: test
+    # Run even if tests failed. Why: normally a failed "needs" job makes this job skip.
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      # Fetch artifacts uploaded earlier in this run.
+      # Why: jobs don't share a disk; artifacts are how files travel between them.
+      - uses: actions/download-artifact@v4
+        with:
+          # Download every artifact whose name matches. Why: get the reports of both Python versions.
+          pattern: test-reports-*
+          # Folder on this VM to put them in.
+          path: reports
+      # Show what arrived (one folder per artifact). Why: proof the files crossed from job to job.
+      - run: find reports -maxdepth 2
+  
+  meta:
+    runs-on: ubuntu-latest
+    # Job outputs: values other jobs read as needs.meta.outputs.<name>.
+    # Why: jobs run on different machines; outputs are how small values travel between them.
+    outputs:
+      # Copied from the output of the step with id "s" below.
+      short_sha: ${{ steps.s.outputs.short_sha }}
+      # Computed right here: true on main, false anywhere else.
+      is_main: ${{ github.ref == 'refs/heads/main' }}
+    steps:
+      # ${GITHUB_SHA::7} = the first 7 characters of the commit ID (bash syntax).
+      # Why: a short, readable ID for file names.
+      - id: s
+        run: echo "short_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+  # Builds a downloadable package, but only on main.
+  package:
+    # Wait for both: meta (for its outputs) and test. Why: only package code that passed the tests.
+    needs: [meta, test]
+    # Skip the job unless on main. Outputs are always text, hence 'true' in quotes.
+    # Why: PRs and feature branches don't need a package.
+    if: needs.meta.outputs.is_main == 'true'
+    runs-on: ubuntu-latest
+    # Stop the job if it runs longer than 5 minutes (the default is 360!).
+    # Why: a stuck job shouldn't burn hours of runner time.
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      # Pack the app into a .tar.gz named after the commit. Why: the file name says exactly what's inside.
+      - run: tar czf cicd-lab-${{ needs.meta.outputs.short_sha }}.tar.gz app requirements.txt
+      # Keep the package as an artifact of this run. Why: it's the build result you could deploy.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package
+          # Quoted because a value starting with * means something special in YAML (an alias).
+          path: '*.tar.gz'
