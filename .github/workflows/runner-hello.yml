@@ -1,0 +1,18 @@
+# Smoke test: does a job actually reach your Docker runner?
+name: runner-hello
+# Manual start only. Why: never let pull requests run code on your own machine.
+on: workflow_dispatch
+# Read-only token. Why: least privilege.
+permissions:
+  contents: read
+jobs:
+  hello:
+    # Labels that pick your runner (they were set in docker-compose.yml: lab, docker).
+    # Why: with no runner matching ALL labels, the job would wait forever.
+    runs-on: [self-hosted, lab, docker]
+    steps:
+      # Print where the job runs and what it can see. Why: proof it's your runner, not GitHub's VM.
+      - run: |
+          echo "I run on $(hostname) as $(whoami)"
+          cat /etc/os-release | head -2
+          docker ps --format '{{.Names}}'     # 👀 the job can see your containers, including its own runner
