@@ -10,5 +10,5 @@ ruff check .
 pytest --cov=app
 uvicorn app.main:app --reload
 ```
-![ci](https://github.com/<you>/cicd-lab/actions/workflows/ci.yml/badge.svg)
+![ci](https://github.com/MartinSG8/cicd-lab/actions/workflows/ci.yml/badge.svg)
 
