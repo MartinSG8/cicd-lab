@@ -1,0 +1,20 @@
+# Config format version; always 2. Why: Dependabot requires it.
+version: 2
+# One entry per kind of dependency to keep up to date.
+updates:
+  # Python packages from requirements*.txt.
+  - package-ecosystem: pip
+    # Where those files are: the repo root.
+    directory: /
+    # Check once a week; each available update becomes its own PR. { } = a mapping on one line.
+    # Why: small, regular updates are easy to review, and your CI tests every one of them.
+    schedule: { interval: weekly }
+  # The actions in your workflows (checkout@v4, ...). "/" makes it look in .github/workflows.
+  # Why: it also keeps SHA-pinned actions up to date (Part D).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+  # The base image in the Dockerfile (python:3.13-slim). Why: base images get security fixes too.
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly }
