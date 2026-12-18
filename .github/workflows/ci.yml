@@ -29,7 +29,7 @@ jobs:
       # Clone the code into the fresh VM. Why: the VM starts empty.
       - uses: actions/checkout@v4
       # Install an exact Python version. Why: same version every run, not whatever the VM has.
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         # with = inputs for the action, like arguments for a function.
         with:
           # Quoted on purpose: unquoted, YAML would read 3.10 as the number 3.1.
@@ -59,7 +59,7 @@ jobs:
         python-version: ['3.12', '3.13']
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           # Filled in per matrix job: 3.12 in one job, 3.13 in the other.
           python-version: ${{ matrix.python-version }}
