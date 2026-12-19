@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Clone the code into the fresh VM. Why: the VM starts empty.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Install an exact Python version. Why: same version every run, not whatever the VM has.
       - uses: actions/setup-python@v5
         # with = inputs for the action, like arguments for a function.
@@ -58,7 +58,7 @@ jobs:
       matrix:
         python-version: ['3.12', '3.13']
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           # Filled in per matrix job: 3.12 in one job, 3.13 in the other.
@@ -138,7 +138,7 @@ jobs:
     # Why: a stuck job shouldn't burn hours of runner time.
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Pack the app into a .tar.gz named after the commit. Why: the file name says exactly what's inside.
       - run: tar czf cicd-lab-${{ needs.meta.outputs.short_sha }}.tar.gz app requirements.txt
       # Keep the package as an artifact of this run. Why: it's the build result you could deploy.
