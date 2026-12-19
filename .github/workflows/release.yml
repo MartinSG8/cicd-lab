@@ -1,0 +1,28 @@
+# Creates a GitHub Release whenever you push a version tag.
+name: release
+on:
+  push:
+    # Only tags like v0.1.0. Why: a release is a deliberate version, not every commit.
+    tags: ['v*.*.*']
+# The token may write repo contents. Why: creating a release needs write access.
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Pack the source into e.g. cicd-lab-v0.1.0.tar.gz. Why: a download attached to the release.
+      # $GITHUB_REF_NAME = the tag name, a variable GitHub sets in every job.
+      # Why not ${{ github.ref_name }}: that pastes the name INTO the script (script injection, T6).
+      - run: tar czf "cicd-lab-$GITHUB_REF_NAME.tar.gz" app requirements.txt Dockerfile
+      # Step-level env: only this step sees GH_TOKEN (the automatic token, same as GITHUB_TOKEN).
+      # gh, preinstalled on the VM, logs in with it. Why: the token reaches only the step that needs it.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        # Create the release from the tag, attach the tarball, let GitHub write the notes.
+        # Why: release notes from merged PRs and commits, without writing them by hand.
+        run: |
+          gh release create "$GITHUB_REF_NAME" *.tar.gz \
+            --generate-notes \
+            --title "cicd-lab $GITHUB_REF_NAME"
