@@ -11,7 +11,7 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Pack the source into e.g. cicd-lab-v0.1.0.tar.gz. Why: a download attached to the release.
       # $GITHUB_REF_NAME = the tag name, a variable GitHub sets in every job.
       # Why not ${{ github.ref_name }}: that pastes the name INTO the script (script injection, T6).
