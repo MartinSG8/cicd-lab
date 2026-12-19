@@ -1,64 +1,109 @@
+# Builds the Docker image, tests it, and pushes it to GitHub's registry (GHCR).
+# A version tag (v1.2.3) builds nothing: it gives the image main already tested a version name.
 name: image
 
 on:
   push:
+    # Pushes to main build, test and push an image tagged "main" and "sha-…" (job "build").
     branches: [main]
+    # Tags like v1.2.3 add the names "1.2.3" and "1.2" to that same image (job "version").
+    # Why: releases get version names, and a release is exactly what main tested.
     tags: ['v*.*.*']
+  # PRs build and smoke-test the image but never push it (see the "if:" lines below).
+  # Why: catch a broken Dockerfile before merging, without publishing untested images.
   pull_request:
 
+# Default for every job: the token may only read code. Why: least privilege.
 permissions:
   contents: read
 
+# Variables for the whole workflow. Why: write the image name once, use it everywhere.
 env:
+  # ghcr.io/<owner>/<repo>. Must be lowercase (see the note under this block).
   IMAGE: ghcr.io/${{ github.repository }}
 
 jobs:
   build:
+    # Branch pushes and PRs only; tag pushes go to the "version" job below.
+    # Why: rebuilding for a tag would push a different image, and overwrite "sha-…" with it.
+    if: github.ref_type != 'tag'
     runs-on: ubuntu-latest
+    # Job-level permissions REPLACE the top-level ones for this job.
     permissions:
       contents: read
-      packages: write             # needed to push to GHCR
+      # Lets the automatic token push images to GHCR.
+      # Why: only this job needs it, so only this job gets it.
+      packages: write
     steps:
       - uses: actions/checkout@v4
 
+      # Sets up Buildx, Docker's modern builder.
+      # Why: it's needed for the GitHub build cache (type=gha) used below.
       - uses: docker/setup-buildx-action@v3
 
       - name: Compute tags & labels
+        # id lets later steps read this step's results as steps.meta.outputs.tags / .labels.
         id: meta
+        # Turns the git event (branch, tag, PR, commit) into a list of image tags.
+        # Why: consistent tags without writing shell logic yourself.
         uses: docker/metadata-action@v5
         with:
+          # The image the tags belong to.
           images: ${{ env.IMAGE }}
+          # One rule per line; each rule adds a tag when it applies:
+          #   type=sha,format=short   → sha-1a2b3c4 (every build: the exact commit)
+          #   type=ref,event=branch   → main        (pushes to a branch)
+          #   type=ref,event=pr       → pr-5        (pull requests)
+          # Why: one image, several names: exact (sha) and moving (main). Version names come later, from tags.
+          # (No comments INSIDE the list below: the action would read them as rules.)
           tags: |
             type=sha,format=short
             type=ref,event=branch
             type=ref,event=pr
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
 
       - name: Build (load locally for testing)
+        # Builds the image, like "docker build" with extras.
         uses: docker/build-push-action@v6
         with:
+          # Build from the repo root, where the Dockerfile is.
           context: .
+          # Keep the image in this VM's Docker instead of pushing it.
+          # Why: test the image before anyone else can get it.
           load: true
+          # A temporary local name, used by the smoke test.
           tags: cicd-lab:test
+          # Passes APP_VERSION into the Dockerfile; /health then shows it.
+          # Why: you can always see which commit is running.
           build-args: APP_VERSION=${{ github.sha }}
+          # Reuse layers saved by earlier runs in GitHub's cache. Why: unchanged layers aren't rebuilt.
           cache-from: type=gha
+          # Save every layer (mode=max) for the next run. Why: the next build is faster.
           cache-to: type=gha,mode=max
 
       - name: Smoke test the image
+        # Start the image and check that it really answers.
+        # Why: if any line fails, the job stops here, so a broken image is never pushed.
         run: |
+          # Start the container in the background (-d), port 8000 on the VM → 8000 in the container.
           docker run -d --name smoke -p 8000:8000 cicd-lab:test
+          # Wait up to 20 s until /health answers (-f: fail on HTTP errors, -s: no progress bar).
           for i in $(seq 1 20); do curl -fs localhost:8000/health && break; sleep 1; done
+          # A real request. grep fails the step if the answer isn't 4.
           curl -fs "localhost:8000/add?a=2&b=2" | grep '"result":4'
+          # Print the app's log into the job log, then remove the container.
           docker logs smoke
           docker rm -f smoke
 
       - name: Log in to GHCR
+        # Skip on pull requests. Why: PR runs only test; they never publish.
         if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
+          # Who logs in: the user who started the run.
           username: ${{ github.actor }}
+          # The automatic token (nothing to create or store).
+          # Why: it's short-lived; it expires when the job ends.
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Push
@@ -66,8 +111,58 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
+          # This time, upload the image to the registry.
           push: true
+          # The tags computed by the meta step above.
           tags: ${{ steps.meta.outputs.tags }}
+          # Standard labels (source repo, commit, date).
+          # Why: anyone can trace the image back to the exact code it came from.
           labels: ${{ steps.meta.outputs.labels }}
-          build-args: APP_VERSION=${{ github.ref_name }}
+          # The commit, same as the test build. Why: /health says which commit runs,
+          # under every name the image gets (main, sha-…, and later 0.1.0).
+          build-args: APP_VERSION=${{ github.sha }}
+          # Same cache as the test build. Why: every layer is reused, so this second build takes seconds.
           cache-from: type=gha
+
+  version:
+    # Only for tag pushes (v1.2.3).
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Adding names to an image in GHCR is a write.
+      packages: write
+    steps:
+      - name: Compute version tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          #   type=semver,pattern={{version}}         → 1.2.3 (tag v1.2.3)
+          #   type=semver,pattern={{major}}.{{minor}} → 1.2   (always the newest 1.2.x)
+          # Why the action and not cutting "v1.2.3" yourself: it knows SemVer, e.g. v1.0.0-rc.1 gets no "1.0".
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Add the version tags to main's image
+        # The computed tags as a shell variable, one per line. Why: data, not script (script injection, T6).
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          # The image main's run built and tested for this commit: "sha-" + the commit's first 7 characters.
+          # ${IMAGE,,} = $IMAGE in lowercase (bash). Why: GHCR names must be lowercase.
+          SRC="${IMAGE,,}:sha-${GITHUB_SHA::7}"
+          # imagetools create adds a name to an image that is already in the registry:
+          # nothing is pulled or built, so the digest stays the same.
+          # Fails with "not found" if main's image run hasn't pushed SRC yet: wait for it, then re-run this job.
+          for t in $TAGS; do
+            docker buildx imagetools create -t "$t" "$SRC"
+          done
