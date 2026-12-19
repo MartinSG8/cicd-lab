@@ -46,7 +46,7 @@ jobs:
         id: meta
         # Turns the git event (branch, tag, PR, commit) into a list of image tags.
         # Why: consistent tags without writing shell logic yourself.
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           # The image the tags belong to.
           images: ${{ env.IMAGE }}
@@ -135,7 +135,7 @@ jobs:
     steps:
       - name: Compute version tags
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ${{ env.IMAGE }}
           #   type=semver,pattern={{version}}         → 1.2.3 (tag v1.2.3)
