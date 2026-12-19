@@ -16,7 +16,8 @@ class Todo(BaseModel):
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "version": APP_VERSION}
+    raise HTTPException(status_code=500, detail="Service is unhealthy")
+    # return {"status": "ok", "version": APP_VERSION}
 
 
 @app.get("/add")
