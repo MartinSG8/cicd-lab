@@ -1,0 +1,55 @@
+# Promotes an image that's already built and tested to "prod", after your approval.
+name: promote
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'Short sha of image to promote (e.g. 3f2a9c1)'
+        # The form won't start without it. Why: no sha = nothing to promote.
+        required: true
+
+permissions:
+  contents: read
+  # Needed to add the "prod" tag in GHCR.
+  packages: write
+
+env:
+  # The scripts write it as ${IMAGE,,} = lowercase (bash). Why: GHCR names must be lowercase,
+  # and github.repository keeps your username's capitals.
+  IMAGE: ghcr.io/${{ github.repository }}
+  # The typed-in sha as a shell variable; the scripts below use $SHA.
+  # Why: the text stays data and can't run as a command (script injection, T6).
+  SHA: ${{ inputs.sha }}
+
+jobs:
+  # Pull the candidate and check that it starts. Why: never approve something that doesn't even run.
+  staging-check:
+    runs-on: ubuntu-latest
+    steps:
+      # The exact image CI built for that commit. Why: build once, deploy many: no rebuild.
+      - run: docker pull "${IMAGE,,}:sha-$SHA"
+      - name: Smoke test candidate
+        run: |
+          docker run -d --name c -p 8000:8000 "${IMAGE,,}:sha-$SHA"
+          # Wait up to 20 s for /health to answer.
+          for i in $(seq 1 20); do curl -fs localhost:8000/health && break; sleep 1; done
+          # One last check: fails the step if the app never became healthy.
+          curl -fs localhost:8000/health
+
+  production:
+    needs: staging-check
+    runs-on: ubuntu-latest
+    # ⏸ The job pauses here until a required reviewer (you) clicks Approve.
+    # Why: a human gate before production. That's continuous DELIVERY.
+    environment: production
+    steps:
+      # Log in with the automatic token. Why: changing tags in GHCR needs a login.
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Retag the SAME image as prod (build once, deploy many)
+        # Adds the tag "prod" to the existing image in the registry, without pulling or rebuilding it.
+        # Why: prod runs byte-for-byte what was tested (same digest).
+        run: docker buildx imagetools create -t "${IMAGE,,}:prod" "${IMAGE,,}:sha-$SHA"
