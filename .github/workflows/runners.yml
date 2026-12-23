@@ -2,8 +2,17 @@
 name: runners
 # Manual start only. NEVER use pull_request with a self-hosted runner!
 # Why: a pull request from a stranger's fork would run THEIR code on YOUR PC.
-on: workflow_dispatch
-# Read-only token. Why: least privilege, doubly important on your own machine.
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        # A dropdown in the "Run workflow" form instead of a free text box.
+        # Why: only valid values can be picked, so the job never waits for a runner that doesn't exist.
+        type: choice
+        # The choices = the runners' labels from the setup (lab,docker and lab,ephemeral).
+        options: [docker, ephemeral]
+        # Preselected value. Why: the persistent runner is the one that's usually running.
+        default: docker
 permissions:
   contents: read
 
@@ -42,3 +51,17 @@ jobs:
         run: |
           echo "host=$(hostname) user=$(whoami) cpus=$(nproc)"
           free -h; df -h . | tail -1
+
+    # Shows what earlier runs left behind on the runner.
+  leftovers:
+    # The third label comes from the run's input: "docker" (persistent) or "ephemeral".
+    # Why: pick which runner gets the job each time you start the workflow.
+    # The quotes are required: ${{ }} inside [ ] is invalid YAML without them.
+    runs-on: [self-hosted, lab, "${{ inputs.kind }}"]
+    steps:
+      # List files that earlier runs created, then create a new one named after the current time.
+      # Why: if the next run sees this file, state survived from one job to the next.
+      - run: |
+          echo "files from earlier runs:"; ls /tmp/cicd-lab-* 2>/dev/null || echo none
+          touch /tmp/cicd-lab-$(date +%s)
+          echo "tool cache:"; ls "$RUNNER_TOOL_CACHE" 2>/dev/null || echo empty
