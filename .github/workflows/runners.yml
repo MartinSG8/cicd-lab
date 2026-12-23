@@ -65,3 +65,18 @@ jobs:
           echo "files from earlier runs:"; ls /tmp/cicd-lab-* 2>/dev/null || echo none
           touch /tmp/cicd-lab-$(date +%s)
           echo "tool cache:"; ls "$RUNNER_TOOL_CACHE" 2>/dev/null || echo empty
+
+  local-network:
+    runs-on: [self-hosted, lab, docker]
+    steps:
+      # Start a throwaway web server on your PC, fetch its page, clean up.
+      # Why: a GitHub-hosted VM could never reach your PC; your own runner can.
+      - run: |
+          # nginx in the background on your PC's port 8099; --rm deletes it once stopped.
+          docker run -d --rm --name probe -p 8099:80 nginx:alpine
+          # Give nginx 2 seconds to start.
+          sleep 2
+          # The runner is a container, so "localhost" would be the runner itself.
+          # host.docker.internal = your PC.
+          curl -s http://host.docker.internal:8099 | head -5
+          docker rm -f probe
