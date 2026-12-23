@@ -1,0 +1,65 @@
+# Publishes a small website (with the coverage report) to GitHub Pages on every push to main.
+name: pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # Allows deploying to GitHub Pages. Why: the deploy job publishes the site.
+  pages: write
+  # Allows asking GitHub for an identity token (OIDC).
+  # Why: Pages uses it to check the deploy really comes from this workflow; no password needed.
+  id-token: write
+
+# One Pages deploy at a time, and never cancel one halfway.
+# Why: two deploys racing could leave a half-updated site.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          # pip download cache, as in Lab 03. Why: faster installs.
+          cache: pip
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      # Run the tests and write the HTML coverage report into site/coverage.
+      # Why: the report becomes part of the website.
+      - run: pytest --cov=app --cov-report=html:site/coverage
+      - name: Index page
+        # Writes site/index.html: every line between <<EOF and EOF goes into the file
+        # (so no comments in there!). Why: a home page showing which commit is live.
+        run: |
+          cat > site/index.html <<EOF
+          <h1>cicd-lab</h1>
+          <p>Commit <code>${GITHUB_SHA::7}</code> deployed at $(date -u)</p>
+          <a href="coverage/index.html">Coverage report</a>
+          EOF
+      # Looks up your repo's Pages settings (like the site's address).
+      # Why: the official setup step before uploading a Pages site.
+      - uses: actions/configure-pages@v5
+      # Packs the site folder as a special Pages artifact. Why: deploy-pages expects exactly this.
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    # Deploy only after the site is built.
+    needs: build
+    runs-on: ubuntu-latest
+    # Records this run as a deployment to the "github-pages" environment, with a link.
+    # Why: deployment history and a clickable URL on the repo's home page.
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      # Publishes the uploaded site. Its output page_url fills in the url: above.
+      - id: d
+        uses: actions/deploy-pages@v4
