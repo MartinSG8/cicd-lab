@@ -1,0 +1,44 @@
+# Runs the same test job on a GitHub VM and on YOUR Docker runner, side by side.
+name: runners
+# Manual start only. NEVER use pull_request with a self-hosted runner!
+# Why: a pull request from a stranger's fork would run THEIR code on YOUR PC.
+on: workflow_dispatch
+# Read-only token. Why: least privilege, doubly important on your own machine.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # Display name with the matrix value in it: "test (hosted)" and "test (self-hosted)".
+    # Why: tell the two jobs apart at a glance.
+    name: test (${{ matrix.name }})
+    strategy:
+      # Let both jobs finish even if one fails. Why: you want both timings.
+      fail-fast: false
+      matrix:
+        # include = list each combination by hand instead of crossing lists of values.
+        # Why: each entry needs its own runs-on value.
+        include:
+          - name: hosted
+            # GitHub's fresh VM.
+            runs-on: ubuntu-latest
+          - name: self-hosted
+            # Run on a self-hosted runner that has ALL these labels = your Docker runner.
+            runs-on: [self-hosted, lab, docker]
+    # Takes the machine from the matrix entry. Why: one job definition, two kinds of runner.
+    runs-on: ${{ matrix.runs-on }}
+    steps:
+      - uses: actions/checkout@v4
+      # On your runner, Python is downloaded once into the tool cache and reused afterwards.
+      # Why it matters: that's why the self-hosted job gets faster on repeat runs.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      # -q = quiet output. Why: here you care about the duration, not the details.
+      - run: pytest -q
+      - name: Machine facts
+        # Print hostname, user, CPU count, memory and disk. Why: compare the two machines directly.
+        run: |
+          echo "host=$(hostname) user=$(whoami) cpus=$(nproc)"
+          free -h; df -h . | tail -1
