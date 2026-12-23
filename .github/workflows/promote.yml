@@ -30,7 +30,7 @@ jobs:
       - run: docker pull "${IMAGE,,}:sha-$SHA"
       - name: Smoke test candidate
         run: |
-          docker run -d --name c -p 8000:8000 "${IMAGE,,}:sha-$SHA"
+          docker run -d --name candidate -p 8000:8000 "${IMAGE,,}:sha-$SHA"
           # Wait up to 20 s for /health to answer.
           for i in $(seq 1 20); do curl -fs localhost:8000/health && break; sleep 1; done
           # One last check: fails the step if the app never became healthy.
