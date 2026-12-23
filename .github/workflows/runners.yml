@@ -66,11 +66,13 @@ jobs:
           touch /tmp/cicd-lab-$(date +%s)
           echo "tool cache:"; ls "$RUNNER_TOOL_CACHE" 2>/dev/null || echo empty
 
+   # Proves that a self-hosted job can reach things on your PC.
   local-network:
     runs-on: [self-hosted, lab, docker]
     steps:
-      # Start a throwaway web server on your PC, fetch its page, clean up.
+      # Start a throwaway web server on your PC and fetch its page.
       # Why: a GitHub-hosted VM could never reach your PC; your own runner can.
+      # No cleanup here on purpose: you remove the container yourself afterwards (below).
       - run: |
           # nginx in the background on your PC's port 8099; --rm deletes it once stopped.
           docker run -d --rm --name probe -p 8099:80 nginx:alpine
@@ -79,4 +81,3 @@ jobs:
           # The runner is a container, so "localhost" would be the runner itself.
           # host.docker.internal = your PC.
           curl -s http://host.docker.internal:8099 | head -5
-          docker rm -f probe
