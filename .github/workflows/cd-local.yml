@@ -70,7 +70,9 @@ jobs:
         # Read which image the running container uses ("none" if nothing runs yet).
         # Why: that's where we go back to if the new version is unhealthy.
         run: |
-          PREV=$(docker inspect -f '{{.Config.Image}}' "$NAME" 2>/dev/null || echo none)
+          # No container yet (first deploy)? docker inspect fails and prints an empty line, so set "none"
+          # AFTER the $( ). Inside it you'd get two lines, and GITHUB_ENV rejects that ("Invalid format").
+          PREV=$(docker inspect -f '{{.Config.Image}}' "$NAME" 2>/dev/null) || PREV=none
           echo "PREV=$PREV" >> "$GITHUB_ENV"
           echo "Previous: $PREV"
 
