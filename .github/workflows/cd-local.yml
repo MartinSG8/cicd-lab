@@ -1,0 +1,106 @@
+# Deploys the newest image to YOUR PC (through your self-hosted runner), with automatic rollback.
+name: cd-local
+on:
+  # Runs after another workflow finishes. Why: chains "image" → "cd-local" (CI, then CD).
+  workflow_run:
+    # Which workflow to follow: the one named "image".
+    workflows: [image]
+    # Fire when it has completed, successfully or not (the job's if: below checks which).
+    types: [completed]
+    # Only runs on main. Why: never deploy feature branches or PRs to your PC.
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      image:
+        description: 'Full image ref to deploy (empty = latest main build)'
+        # Optional. Why: empty = the normal deploy; filled in = a specific image (Break it uses this).
+        required: false
+
+permissions:
+  contents: read
+
+# Only one deploy at a time; a new one waits for the running one.
+concurrency:
+  group: deploy-local
+  # Never cancel a deploy halfway. Why: half a deploy = app down and no rollback.
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Run when started by hand, OR when the "image" run succeeded AND came from a push.
+    # Why 'success': workflow_run also fires when "image" FAILED, and then we must not deploy.
+    # Why 'push': "image" also runs for PRs. A fork's branch can be called "main" too, so the
+    # branches: filter above isn't enough to keep a stranger's PR away from your runner.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    # Your persistent Docker runner. Why: only it can reach Docker on your PC.
+    runs-on: [self-hosted, lab, docker]
+    # Records each deploy in the "local" environment, with a link to the app.
+    # Why: a deployment history on the repo page, like a real team has.
+    environment:
+      name: local
+      url: http://localhost:8080/health
+    # Settings for every step of the job. Why: container name and port in one place.
+    env:
+      NAME: cicd-lab-local
+      # Quoted because env values are text.
+      PORT: '8080'
+    steps:
+      - name: Pick image
+        # Step-level env: copies expression values into shell variables.
+        # Why: safer than pasting ${{ inputs.image }} into the script (no script injection, see T6).
+        env:
+          INPUT_IMAGE: ${{ inputs.image }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          REPO="ghcr.io/${GITHUB_REPOSITORY,,}"          # lowercase
+          # Priority: 1) the image typed in by hand, 2) the image of the commit "image" just built, 3) main.
+          if   [ -n "$INPUT_IMAGE" ]; then IMG="$INPUT_IMAGE"
+          elif [ -n "$RUN_SHA" ];     then IMG="$REPO:sha-${RUN_SHA::7}"
+          else                             IMG="$REPO:main"; fi
+          # Lines written to $GITHUB_ENV become variables in all LATER steps. Why: they need $IMG.
+          echo "IMG=$IMG" >> "$GITHUB_ENV"
+          echo "Deploying **$IMG**" >> "$GITHUB_STEP_SUMMARY"
+
+      # Download the image BEFORE stopping anything. Why: if the pull fails, the old app keeps running.
+      - run: docker pull "$IMG"
+
+      - name: Remember current version (for rollback)
+        # Read which image the running container uses ("none" if nothing runs yet).
+        # Why: that's where we go back to if the new version is unhealthy.
+        run: |
+          PREV=$(docker inspect -f '{{.Config.Image}}' "$NAME" 2>/dev/null || echo none)
+          echo "PREV=$PREV" >> "$GITHUB_ENV"
+          echo "Previous: $PREV"
+
+      - name: Deploy (recreate strategy)
+        # Stop the old container, start the new one. This causes a short downtime (see T8).
+        run: |
+          # "|| true": don't fail when there's no old container yet (the first deploy).
+          docker rm -f "$NAME" || true
+          # --restart unless-stopped: Docker restarts the app after a crash or a PC reboot.
+          docker run -d --name "$NAME" --restart unless-stopped -p $PORT:8000 "$IMG"
+
+      - name: Health check
+        # id lets the rollback step read this step's result (steps.health.outcome).
+        id: health
+        # Ask /health up to 15 times, 2 s apart. An answer = exit 0 (OK); none = exit 1 (step fails).
+        # Why: "the container started" isn't "the app works"; only a real answer counts.
+        run: |
+          for i in $(seq 1 15); do
+            # inside the runner container localhost = the runner itself → go via the host
+            if curl -fs "http://host.docker.internal:$PORT/health"; then exit 0; fi
+            sleep 2
+          done
+          echo "Health check failed"; exit 1
+
+      - name: Roll back
+        # Only if something failed, it was the health check, and there IS a previous version.
+        # Why: an automatic way back, with no human needed at 3 a.m.
+        if: failure() && steps.health.outcome == 'failure' && env.PREV != 'none'
+        # Start the previous image again, the same way as the deploy step.
+        run: |
+          docker rm -f "$NAME" || true
+          docker run -d --name "$NAME" --restart unless-stopped -p $PORT:8000 "$PREV"
+          echo "⚠️ Rolled back to $PREV" >> "$GITHUB_STEP_SUMMARY"
